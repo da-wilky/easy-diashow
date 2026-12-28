@@ -3,17 +3,22 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-  outputs = { nixpkgs, ... }:
+  outputs = { self, nixpkgs, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
+      inherit (nixpkgs) lib;
 
       site = pkgs: pkgs.buildNpmPackage {
         pname = "easy-diashow";
         version = "0.0.0";
         src = ./.;
         nodejs = pkgs.nodejs_24;
-        npmDepsHash = "sha256-ZWaKRAZMec2js1eaa/EdCWcnROPJy7lezmeA4HLSV74=";
+        # straight from package-lock.json, so a dependency update needs no hash change
+        npmDeps = pkgs.importNpmLock { npmRoot = ./.; };
+        npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+        doCheck = true;
+        checkPhase = "npm run check && npm test";
         installPhase = "cp -r dist $out";
       };
 
@@ -32,6 +37,25 @@
     in
     {
       packages.${system}.default = site pkgs;
+
+      checks.${system}.vm = pkgs.testers.runNixOSTest {
+        name = "easy-diashow";
+        nodes = lib.genAttrs [ "caddy" "nginx" ] (webServer: {
+          imports = [ self.nixosModules.default ];
+          services.easy-diashow = {
+            enable = true;
+            inherit webServer;
+            hostName = if webServer == "caddy" then "http://localhost" else "localhost";
+            operator = "Jane Doe";
+          };
+        });
+        testScript = ''
+          for machine in [caddy, nginx]:
+              machine.wait_for_open_port(80)
+              machine.succeed("curl -fsS http://localhost/ | grep -q '<div id=\"app\"'")
+              machine.succeed("curl -fsS http://localhost/operator.txt | grep -q 'Jane Doe'")
+        '';
+      };
 
       nixosModules.default = { config, lib, pkgs, ... }:
         let
