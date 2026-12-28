@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>da-wilky/renovate-config"]
+  "extends": ["local>da-wilky/renovate-config"],
+  "packageRules": [
+    {
+      "description": "must equal pkgs.playwright-driver.version, so it moves with nixpkgs by hand; checks.e2e fails on a mismatch",
+      "matchPackageNames": ["@playwright/test"],
+      "enabled": false
+    }
+  ]
 }

@@ -26,7 +26,7 @@ Client-side-only web app: upload images, order them, add music, export an MP4 sl
 - `npm run check` (svelte-check + eslint) and `npm test` after every change.
 - `npm run test:e2e` builds, serves with the production CSP (read from `Caddyfile`), exports videos and verifies them; about 30 s. It calls Vite's `cli.js` directly because editor extensions (Console Ninja) patch `bin/vite.js` and inject inline scripts.
 - `npm run dev`, `npm run build`, `docker compose up -d --build`.
-- `nix flake check`: the package build runs `npm run check` and `npm test`; `checks.vm` serves the site through the NixOS module with Caddy and nginx. Gradient runs both on every PR, and they gate the automerge of Renovate updates (`renovate.json`).
+- `nix flake check`: the package build runs `npm run check` and `npm test`; `checks.e2e` runs the Playwright tests in the sandbox; `checks.vm` serves the site through the NixOS module with Caddy and nginx. Gradient runs all of them on every PR, and they gate the automerge of Renovate updates (`renovate.json`).
 
 ## Architecture
 ```
