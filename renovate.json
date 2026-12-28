@@ -3,9 +3,14 @@
   "extends": ["local>da-wilky/renovate-config"],
   "packageRules": [
     {
-      "description": "must equal pkgs.playwright-driver.version, so it moves with nixpkgs by hand; checks.e2e fails on a mismatch",
+      "description": "must equal pkgs.playwright-driver.version; renovate-sync-playwright moves it with nixpkgs, checks.e2e fails on a mismatch",
       "matchPackageNames": ["@playwright/test"],
       "enabled": false
     }
-  ]
+  ],
+  "postUpgradeTasks": {
+    "description": "replaces the preset's postUpgradeTasks, which do not merge",
+    "commands": ["renovate-sync-playwright", "renovate-fix-hashes"],
+    "executionMode": "branch"
+  }
 }
