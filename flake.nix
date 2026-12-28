@@ -27,6 +27,13 @@
       siteConfig = builtins.head (builtins.match ".*:80 \\{\n\troot \\* /srv\n(.*)}\n" caddyfile);
       csp = builtins.head (builtins.match ".*Content-Security-Policy \"([^\"]+)\".*" caddyfile);
 
+      # @playwright/test in package.json must equal pkgs.playwright-driver.version
+      playwrightEnv = {
+        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+      };
+
       # nginx drops inherited add_header lines in a location that has its own, so every location gets all of them
       nginxHeaders = cacheControl: ''
         add_header Content-Security-Policy "${csp}" always;
@@ -38,23 +45,35 @@
     {
       packages.${system}.default = site pkgs;
 
-      checks.${system}.vm = pkgs.testers.runNixOSTest {
-        name = "easy-diashow";
-        nodes = lib.genAttrs [ "caddy" "nginx" ] (webServer: {
-          imports = [ self.nixosModules.default ];
-          services.easy-diashow = {
-            enable = true;
-            inherit webServer;
-            hostName = if webServer == "caddy" then "http://localhost" else "localhost";
-            operator = "Jane Doe";
-          };
+      checks.${system} = {
+        e2e = (site pkgs).overrideAttrs (playwrightEnv // {
+          pname = "easy-diashow-e2e";
+          nativeCheckInputs = [ pkgs.ffmpeg ];
+          CI = "1";
+          # headless Chromium aborts without a font configuration
+          FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+          checkPhase = "npm run test:e2e";
+          installPhase = "touch $out";
         });
-        testScript = ''
-          for machine in [caddy, nginx]:
-              machine.wait_for_open_port(80)
-              machine.succeed("curl -fsS http://localhost/ | grep -q '<div id=\"app\"'")
-              machine.succeed("curl -fsS http://localhost/operator.txt | grep -q 'Jane Doe'")
-        '';
+
+        vm = pkgs.testers.runNixOSTest {
+          name = "easy-diashow";
+          nodes = lib.genAttrs [ "caddy" "nginx" ] (webServer: {
+            imports = [ self.nixosModules.default ];
+            services.easy-diashow = {
+              enable = true;
+              inherit webServer;
+              hostName = if webServer == "caddy" then "http://localhost" else "localhost";
+              operator = "Jane Doe";
+            };
+          });
+          testScript = ''
+            for machine in [caddy, nginx]:
+                machine.wait_for_open_port(80)
+                machine.succeed("curl -fsS http://localhost/ | grep -q '<div id=\"app\"'")
+                machine.succeed("curl -fsS http://localhost/operator.txt | grep -q 'Jane Doe'")
+          '';
+        };
       };
 
       nixosModules.default = { config, lib, pkgs, ... }:
@@ -129,19 +148,14 @@
           ]);
         };
 
-      devShells.${system}.default = pkgs.mkShell {
+      devShells.${system}.default = pkgs.mkShell (playwrightEnv // {
         packages = with pkgs; [
           nodejs_24
           ffmpeg
         ];
 
-        # @playwright/test in package.json must equal pkgs.playwright-driver.version
-        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
-        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
-
         # host LD_LIBRARY_PATH pulls in libs built against a newer glibc and breaks ffmpeg
         shellHook = "unset LD_LIBRARY_PATH";
-      };
+      });
     };
 }
